@@ -1,0 +1,36 @@
+{
+  "mejores": {
+    "LogisticRegression": {
+      "C": 10,
+      "class_weight": null
+    },
+    "DecisionTree": {
+      "max_depth": null,
+      "min_samples_leaf": 50
+    },
+    "RandomForest": {
+      "min_samples_leaf": 2,
+      "max_features": 0.4,
+      "max_depth": null
+    },
+    "ExtraTrees": {
+      "min_samples_leaf": 5,
+      "max_features": 0.2,
+      "max_depth": null
+    },
+    "HistGradientBoosting": {
+      "min_samples_leaf": 20,
+      "max_leaf_nodes": 63,
+      "max_iter": 500,
+      "learning_rate": 0.03,
+      "l2_regularization": 1
+    }
+  },
+  "tiempo_busqueda_s": {
+    "LogisticRegression": 14.853323700008332,
+    "DecisionTree": 28.82179570000153,
+    "RandomForest": 297.51470770000014,
+    "ExtraTrees": 415.0197662999999,
+    "HistGradientBoosting": 68.79346710001118
+  }
+}

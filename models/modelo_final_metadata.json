@@ -1,0 +1,51 @@
+{
+  "modelo": "RandomForest",
+  "hiperparametros": {
+    "min_samples_leaf": 2,
+    "max_features": 0.4,
+    "max_depth": null
+  },
+  "representacion_genero": "completo",
+  "segmento_kmeans": null,
+  "umbral_hit_p80_popularidad": 52.0,
+  "umbral_decision_f1_oof": 0.3468888888888888,
+  "columnas_entrada": [
+    "danceability",
+    "energy",
+    "loudness",
+    "valence",
+    "tempo",
+    "acousticness",
+    "speechiness_log",
+    "instrumentalness_log",
+    "liveness_log",
+    "duration_ms_log",
+    "n_artistas",
+    "t_palabras",
+    "key",
+    "time_signature",
+    "explicit",
+    "mode",
+    "t_remix",
+    "t_live",
+    "t_feat",
+    "track_genre"
+  ],
+  "metricas_test": {
+    "auc": 0.8683,
+    "auc_ic95_inf": 0.8614,
+    "auc_ic95_sup": 0.8755,
+    "ap": 0.6495,
+    "ap_ic95_inf": 0.6236,
+    "ap_ic95_sup": 0.6756,
+    "lift10": 3.5645,
+    "lift10_ic95_inf": 3.4135,
+    "lift10_ic95_sup": 3.7283,
+    "prec10": 0.7317,
+    "prec10_ic95_inf": 0.7001,
+    "prec10_ic95_sup": 0.7644
+  },
+  "scikit_learn": "1.8.0",
+  "python": "3.12.16",
+  "semilla": 42
+}

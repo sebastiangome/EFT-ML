@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+data/raw/*.csv
+data/raw/train/*.csv
+data/raw/test/*.csv
+data/raw/split_manifest.json
+data/processed/**/*.csv
+data/processed/*.csv
+data/processed/*.json
+!data/raw/Spotify_Tracks_Dataset.csv

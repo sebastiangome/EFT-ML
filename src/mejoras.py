@@ -1,0 +1,155 @@
+"""Mejoras sugeridas por el docente en la presentación parcial (EFT).
+
+Parte A (usa solo tablas ya generadas; no necesita el dataset):
+    matriz_confusion_desde_politicas, graficar_matriz_confusion, graficar_pca_acumulada
+Parte B (necesita data/processed y data/raw; reentrena modelos):
+    varianza_pca_completa, ap_vs_componentes, sensibilidad_umbral_hit,
+    ap_svd_vs_pca, comparar_distancias_kmeans
+"""
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.cluster import KMeans
+from sklearn.compose import ColumnTransformer
+from sklearn.decomposition import PCA, TruncatedSVD
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import adjusted_rand_score, silhouette_score
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler, normalize
+
+from src import graficos as gr
+from src.modelado import (COL_GENERO, COLUMNAS_X, FEATURES_AUDIO, FEATURES_BIN, FEATURES_CAT,
+                          FEATURES_NUM, FEATURES_TEXT_BIN, SEED, GeneroMultiHot, crear_pipeline,
+                          evaluar_cv, folds_agrupados, metricas, modelo_base, resumen_cv)
+
+
+# ====================================================================== PARTE A
+def matriz_confusion_desde_politicas(politicas, n_total, tasa_hit):
+    """Reconstruye VP, FP, FN y VN del test a partir de la tabla de políticas de decisión
+    (promocionadas_%, precision, recall). Devuelve un DataFrame con una fila por política."""
+    n_hits = int(round(n_total * tasa_hit))
+    filas = []
+    for _, r in politicas.iterrows():
+        prom = int(round(r["promocionadas_%"] / 100 * n_total))
+        vp = int(round(r["precision"] * prom))
+        fp, fn = prom - vp, n_hits - vp
+        vn = n_total - vp - fp - fn
+        if abs(vp / n_hits - r["recall"]) > 1e-3:       # coherencia con el recall publicado
+            raise ValueError(f"La matriz reconstruida no coincide con el recall de '{r['politica']}'")
+        filas.append({"politica": r["politica"], "VP": vp, "FP": fp, "FN": fn, "VN": vn})
+    return pd.DataFrame(filas)
+
+
+def graficar_matriz_confusion(cm, nombre="20_matriz_confusion.png"):
+    """Una matriz por política: filas = realidad, columnas = decisión del modelo."""
+    fig, axes = plt.subplots(1, len(cm), figsize=(5.2 * len(cm), 4.6), layout="constrained")
+    axes = np.atleast_1d(axes)
+    for ax, (_, r) in zip(axes, cm.iterrows()):
+        m = np.array([[r.VP, r.FN], [r.FP, r.VN]])
+        ax.imshow(m / m.sum(axis=1, keepdims=True), cmap="Greens", vmin=0, vmax=1)
+        for i in range(2):
+            for j in range(2):
+                ax.text(j, i, f"{m[i, j]:,}".replace(",", ".") + f"\n({m[i, j] / m[i].sum():.0%} de la fila)",
+                        ha="center", va="center", fontsize=10,
+                        color="white" if m[i, j] / m[i].sum() > 0.6 else "black")
+        ax.set(xticks=[0, 1], yticks=[0, 1], xticklabels=["promocionada", "no promocionada"],
+               yticklabels=["hit real", "no hit real"], xlabel="decisión del modelo", title=r.politica, )
+    fig.suptitle("Matriz de confusión en test (18.034 canciones)")
+    gr._save(fig, nombre)
+
+
+def graficar_pca_acumulada(tabla, nombre="21_pca_varianza_acumulada.png", cortes=(10, 40)):
+    """Varianza por componente (barras) y acumulada (línea) con los cortes marcados."""
+    fig, ax = plt.subplots(figsize=(8, 4.5), layout="constrained")
+    ax.bar(tabla.componente, tabla.varianza, color=gr.SPOTIFY_GREEN, alpha=.6, label="por componente")
+    ax.set(xlabel="número de componentes", ylabel="varianza explicada por componente")
+    ax2 = ax.twinx()
+    ax2.plot(tabla.componente, tabla.acumulada, color=gr.RED, marker="o", ms=3, label="acumulada")
+    ax2.set(ylabel="varianza acumulada", ylim=(0, 1))
+    for c in cortes:
+        v = float(tabla.loc[tabla.componente == c, "acumulada"].iloc[0])
+        ax2.annotate(f"{c} comp.: {v:.1%}", (c, v), textcoords="offset points", xytext=(8, 22), ha="left", arrowprops={"arrowstyle": "-", "color": "gray"})
+    ax.set_title("PCA de géneros: varianza explicada y acumulada")
+    gr._save(fig, nombre)
+
+
+# ====================================================================== PARTE B
+def varianza_pca_completa(df):
+    """PCA del multi-hot de géneros con TODOS los componentes (para decidir dónde cortar)."""
+    mh = GeneroMultiHot().fit_transform(df[[COL_GENERO]])
+    p = PCA(random_state=SEED).fit(mh)
+    return pd.DataFrame({"componente": np.arange(1, len(p.explained_variance_ratio_) + 1),
+                         "varianza": p.explained_variance_ratio_,
+                         "acumulada": np.cumsum(p.explained_variance_ratio_)})
+
+
+def ap_vs_componentes(df, folds, ks=(5, 10, 20, 40, 60, 80), estimador=None):
+    """AP/AUC en CV agrupada según el número de componentes del PCA (más la referencia 'completo')."""
+    est = estimador if estimador is not None else modelo_base("HistGradientBoosting")
+    filas = []
+    for k in ks:
+        r = resumen_cv(evaluar_cv(est, df, folds, "pca", k_pca=k), ("auc", "ap"))
+        filas.append({"representacion": f"pca_{k}", "n_componentes": k, **r.to_dict()})
+    r = resumen_cv(evaluar_cv(est, df, folds, "completo"), ("auc", "ap"))
+    filas.append({"representacion": "completo", "n_componentes": np.nan, **r.to_dict()})
+    return pd.DataFrame(filas)
+
+
+def sensibilidad_umbral_hit(df, percentiles=(0.70, 0.80, 0.90), estimador=None, n_splits=3):
+    """¿Hasta qué punto llamamos 'popular'? Repite la evaluación con otros cortes de popularidad.
+    El umbral se calcula con el entrenamiento y los pliegues se rehacen para cada corte."""
+    est = estimador if estimador is not None else modelo_base("HistGradientBoosting")
+    filas = []
+    for p in percentiles:
+        umbral = float(df["popularity"].quantile(p))
+        d = df.assign(hit=(df["popularity"] >= umbral).astype(int))
+        r = resumen_cv(evaluar_cv(est, d, folds_agrupados(d, n_splits=n_splits), "completo"),
+                       ("auc", "ap", "lift10", "prec10"))
+        filas.append({"percentil": p, "umbral_popularidad": umbral, "tasa_hit": d.hit.mean(), **r.to_dict()})
+    return pd.DataFrame(filas)
+
+
+def _preprocesador_svd(k):
+    return ColumnTransformer([
+        ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("esc", StandardScaler())]), FEATURES_NUM),
+        ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), FEATURES_CAT),
+        ("bin", "passthrough", FEATURES_BIN + FEATURES_TEXT_BIN),
+        ("genero", Pipeline([("mh", GeneroMultiHot()), ("svd", TruncatedSVD(n_components=k, random_state=SEED))]), COL_GENERO),
+    ], verbose_feature_names_out=False)
+
+
+def ap_svd_vs_pca(df, folds, ks=(20, 40), estimador=None):
+    """Alternativa a PCA: SVD truncado (no centra los datos, trabaja directo sobre el multi-hot)."""
+    est = estimador if estimador is not None else modelo_base("HistGradientBoosting")
+    filas = []
+    for k in ks:
+        for nombre in ("pca", "svd"):
+            res = []
+            for a, b in folds:
+                pipe = crear_pipeline(est, "pca", k) if nombre == "pca" else Pipeline(
+                    [("prep", _preprocesador_svd(k)), ("modelo", est)])
+                pipe = pipe.fit(df[COLUMNAS_X].iloc[a], df["hit"].to_numpy()[a])
+                res.append(metricas(df["hit"].to_numpy()[b], pipe.predict_proba(df[COLUMNAS_X].iloc[b])[:, 1]))
+            t = pd.DataFrame(res)
+            filas.append({"metodo": nombre, "n_componentes": k, "auc_mean": t.auc.mean(), "ap_mean": t.ap.mean(),
+                          "ap_std": t.ap.std(ddof=1)})
+    return pd.DataFrame(filas)
+
+
+def comparar_distancias_kmeans(df, k=8, n_silueta=10000, seed=SEED):
+    """K-Means con distancia euclidiana vs coseno (K-Means esférico: filas normalizadas a norma 1).
+    Compara silueta (en su propia métrica), tasa de hit por segmento y acuerdo entre ambos (ARI)."""
+    X = StandardScaler().fit_transform(df[FEATURES_AUDIO])
+    Xc = normalize(X)
+    l_euc = KMeans(k, n_init=5, random_state=seed).fit_predict(X)
+    l_cos = KMeans(k, n_init=5, random_state=seed).fit_predict(Xc)
+    rng = np.random.default_rng(seed)
+    idx = rng.choice(len(X), size=min(n_silueta, len(X)), replace=False)
+    filas = []
+    for nombre, lab, metrica, M in (("euclidiana", l_euc, "euclidean", X), ("coseno", l_cos, "cosine", X)):
+        tasas = df.groupby(lab).hit.mean()
+        filas.append({"distancia": nombre, "k": k,
+                      "silueta": silhouette_score(M[idx], lab[idx], metric=metrica),
+                      "tasa_hit_min": tasas.min(), "tasa_hit_max": tasas.max(),
+                      "ARI_vs_euclidiana": adjusted_rand_score(l_euc, lab)})
+    return pd.DataFrame(filas)

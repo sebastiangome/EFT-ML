@@ -1,0 +1,10 @@
+{
+  "representacion_genero": "completo",
+  "k_pca": null,
+  "etiqueta_representacion": "completo",
+  "k_kmeans": 8,
+  "usar_segmento_como_variable": false,
+  "regla_representacion": "mayor AP medio; si una opción más simple queda dentro de 1 desv. estándar, se prefiere la simple",
+  "regla_k": "mayor silueta entre k=3 y k=8",
+  "semilla": 42
+}

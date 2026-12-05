@@ -1,0 +1,47 @@
+"""Pruebas de humo de src/mejoras.py. Ejecutar desde la raiz: python tests/test_mejoras.py"""
+import sys
+from pathlib import Path
+import numpy as np, pandas as pd
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src import mejoras as mj
+from src.modelado import FEATURES_AUDIO, FEATURES_BIN, FEATURES_CAT, FEATURES_NUM, FEATURES_TEXT_BIN, folds_agrupados, modelo_base
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_matriz_confusion():
+    pol = pd.read_csv(ROOT / "output/tablas/05_evaluacion/41_politicas_decision.csv")
+    cm = mj.matriz_confusion_desde_politicas(pol, 18034, 0.20527891760008873)
+    assert (cm[["VP", "FP", "FN", "VN"]].sum(axis=1) == 18034).all()
+    assert (cm.VP + cm.FN == cm.VP.iloc[0] + cm.FN.iloc[0]).all()      # mismos hits reales en ambas politicas
+    print(cm)
+
+
+def df_sintetico(n=1500, seed=0):
+    rng = np.random.default_rng(seed)
+    d = pd.DataFrame(rng.normal(size=(n, len(FEATURES_NUM))), columns=FEATURES_NUM)
+    for c in FEATURES_CAT: d[c] = rng.integers(0, 4, n)
+    for c in FEATURES_BIN + FEATURES_TEXT_BIN: d[c] = rng.integers(0, 2, n)
+    for c in FEATURES_AUDIO:
+        if c not in d: d[c] = rng.normal(size=n)
+    gen = np.array(["pop", "rock", "jazz", "metal", "samba", "folk", "latin", "edm"])
+    d["track_genre"] = ["|".join(rng.choice(gen, rng.integers(1, 3), replace=False)) for _ in range(n)]
+    d["popularity"] = np.clip((d["danceability"] * 15 + rng.normal(size=n) * 15 + 40).round(), 0, 100)
+    d["song_key"] = np.arange(n)
+    d["hit"] = (d["popularity"] >= d["popularity"].quantile(.8)).astype(int)
+    return d
+
+
+def test_parte_b():
+    d = df_sintetico(); f = folds_agrupados(d, 3)
+    est = modelo_base("LogisticRegression")
+    v = mj.varianza_pca_completa(d); assert v.acumulada.iloc[-1] > 0.999 and len(v) <= 8
+    a = mj.ap_vs_componentes(d, f, ks=(2, 4), estimador=est); assert len(a) == 3 and a.ap_mean.between(0, 1).all()
+    s = mj.sensibilidad_umbral_hit(d, (0.7, 0.9), est); assert len(s) == 2 and s.tasa_hit.iloc[0] > s.tasa_hit.iloc[1]
+    c = mj.ap_svd_vs_pca(d, f, ks=(4,), estimador=est); assert set(c.metodo) == {"pca", "svd"}
+    k = mj.comparar_distancias_kmeans(d, k=4, n_silueta=500); assert len(k) == 2 and k.ARI_vs_euclidiana.iloc[0] == 1
+    print(a, s, c, k, sep="\n")
+
+
+if __name__ == "__main__":
+    test_matriz_confusion(); test_parte_b(); print("OK")
