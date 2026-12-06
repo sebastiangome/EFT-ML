@@ -5,6 +5,9 @@ Parte A (usa solo tablas ya generadas; no necesita el dataset):
 Parte B (necesita data/processed y data/raw; reentrena modelos):
     varianza_pca_completa, ap_vs_componentes, sensibilidad_umbral_hit,
     ap_svd_vs_pca, comparar_distancias_kmeans
+Las funciones que ajustan varios modelos independientes (ap_vs_componentes, sensibilidad_umbral_hit,
+ap_svd_vs_pca) aceptan n_jobs: reparten esas tareas entre procesos (ver src/config_recursos.py).
+El número de trabajadores solo cambia el tiempo, no las métricas.
 """
 import numpy as np
 import pandas as pd
@@ -25,6 +28,24 @@ from src.modelado import (COL_GENERO, COLUMNAS_X, FEATURES_AUDIO, FEATURES_BIN, 
 
 
 # ====================================================================== PARTE A
+def _paralelo(tareas, n_jobs=1):
+    """Ejecuta tareas independientes (funciones sin argumentos) y devuelve sus resultados en orden.
+    Con n_jobs=1 corre todo en este proceso. Con más, cada proceso limita sus hilos internos
+    (OpenMP/BLAS) a las CPU que le tocan, para no saturar el equipo con procesos x hilos."""
+    n = max(1, min(int(n_jobs), len(tareas)))
+    if n == 1:
+        return [t() for t in tareas]
+    from joblib import Parallel, delayed
+    from threadpoolctl import threadpool_limits
+    from src.config_recursos import _cpu_disponibles
+    hilos = max(1, _cpu_disponibles() // n)
+
+    def correr(tarea):
+        with threadpool_limits(limits=hilos):
+            return tarea()
+    return Parallel(n_jobs=n)(delayed(correr)(t) for t in tareas)
+
+
 def matriz_confusion_desde_politicas(politicas, n_total, tasa_hit):
     """Reconstruye VP, FP, FN y VN del test a partir de la tabla de políticas de decisión
     (promocionadas_%, precision, recall). Devuelve un DataFrame con una fila por política."""
@@ -98,30 +119,33 @@ def varianza_pca_completa(df):
                          "acumulada": np.cumsum(p.explained_variance_ratio_)})
 
 
-def ap_vs_componentes(df, folds, ks=(5, 10, 20, 40, 60, 80), estimador=None):
-    """AP/AUC en CV agrupada según el número de componentes del PCA (más la referencia 'completo')."""
+def ap_vs_componentes(df, folds, ks=(5, 10, 20, 40, 60, 80), estimador=None, n_jobs=1):
+    """AP/AUC en CV agrupada según el número de componentes del PCA (más la referencia 'completo').
+    Cada número de componentes es una tarea independiente: con n_jobs > 1 se reparten entre procesos."""
     est = estimador if estimador is not None else modelo_base("HistGradientBoosting")
-    filas = []
-    for k in ks:
+
+    def una(k):
+        if k is None:
+            r = resumen_cv(evaluar_cv(est, df, folds, "completo"), ("auc", "ap"))
+            return {"representacion": "completo", "n_componentes": np.nan, **r.to_dict()}
         r = resumen_cv(evaluar_cv(est, df, folds, "pca", k_pca=k), ("auc", "ap"))
-        filas.append({"representacion": f"pca_{k}", "n_componentes": k, **r.to_dict()})
-    r = resumen_cv(evaluar_cv(est, df, folds, "completo"), ("auc", "ap"))
-    filas.append({"representacion": "completo", "n_componentes": np.nan, **r.to_dict()})
-    return pd.DataFrame(filas)
+        return {"representacion": f"pca_{k}", "n_componentes": k, **r.to_dict()}
+    return pd.DataFrame(_paralelo([lambda k=k: una(k) for k in (*ks, None)], n_jobs))
 
 
-def sensibilidad_umbral_hit(df, percentiles=(0.70, 0.80, 0.90), estimador=None, n_splits=3):
+def sensibilidad_umbral_hit(df, percentiles=(0.70, 0.80, 0.90), estimador=None, n_splits=3, n_jobs=1):
     """¿Hasta qué punto llamamos 'popular'? Repite la evaluación con otros cortes de popularidad.
-    El umbral se calcula con el entrenamiento y los pliegues se rehacen para cada corte."""
+    El umbral se calcula con el entrenamiento y los pliegues se rehacen para cada corte.
+    Cada corte es una tarea independiente: con n_jobs > 1 se reparten entre procesos."""
     est = estimador if estimador is not None else modelo_base("HistGradientBoosting")
-    filas = []
-    for p in percentiles:
+
+    def uno(p):
         umbral = float(df["popularity"].quantile(p))
         d = df.assign(hit=(df["popularity"] >= umbral).astype(int))
         r = resumen_cv(evaluar_cv(est, d, folds_agrupados(d, n_splits=n_splits), "completo"),
                        ("auc", "ap", "lift10", "prec10"))
-        filas.append({"percentil": p, "umbral_popularidad": umbral, "tasa_hit": d.hit.mean(), **r.to_dict()})
-    return pd.DataFrame(filas)
+        return {"percentil": p, "umbral_popularidad": umbral, "tasa_hit": d.hit.mean(), **r.to_dict()}
+    return pd.DataFrame(_paralelo([lambda p=p: uno(p) for p in percentiles], n_jobs))
 
 
 def _preprocesador_svd(k):
@@ -133,22 +157,22 @@ def _preprocesador_svd(k):
     ], verbose_feature_names_out=False)
 
 
-def ap_svd_vs_pca(df, folds, ks=(20, 40), estimador=None):
-    """Alternativa a PCA: SVD truncado (no centra los datos, trabaja directo sobre el multi-hot)."""
+def ap_svd_vs_pca(df, folds, ks=(20, 40), estimador=None, n_jobs=1):
+    """Alternativa a PCA: SVD truncado (no centra los datos, trabaja directo sobre el multi-hot).
+    Cada par (método, componentes) es una tarea independiente: con n_jobs > 1 se reparten entre procesos."""
     est = estimador if estimador is not None else modelo_base("HistGradientBoosting")
-    filas = []
-    for k in ks:
-        for nombre in ("pca", "svd"):
-            res = []
-            for a, b in folds:
-                pipe = crear_pipeline(est, "pca", k) if nombre == "pca" else Pipeline(
-                    [("prep", _preprocesador_svd(k)), ("modelo", est)])
-                pipe = pipe.fit(df[COLUMNAS_X].iloc[a], df["hit"].to_numpy()[a])
-                res.append(metricas(df["hit"].to_numpy()[b], pipe.predict_proba(df[COLUMNAS_X].iloc[b])[:, 1]))
-            t = pd.DataFrame(res)
-            filas.append({"metodo": nombre, "n_componentes": k, "auc_mean": t.auc.mean(), "ap_mean": t.ap.mean(),
-                          "ap_std": t.ap.std(ddof=1)})
-    return pd.DataFrame(filas)
+
+    def una(k, nombre):
+        res = []
+        for a, b in folds:
+            pipe = crear_pipeline(est, "pca", k) if nombre == "pca" else Pipeline(
+                [("prep", _preprocesador_svd(k)), ("modelo", est)])
+            pipe = pipe.fit(df[COLUMNAS_X].iloc[a], df["hit"].to_numpy()[a])
+            res.append(metricas(df["hit"].to_numpy()[b], pipe.predict_proba(df[COLUMNAS_X].iloc[b])[:, 1]))
+        t = pd.DataFrame(res)
+        return {"metodo": nombre, "n_componentes": k, "auc_mean": t.auc.mean(), "ap_mean": t.ap.mean(),
+                "ap_std": t.ap.std(ddof=1)}
+    return pd.DataFrame(_paralelo([lambda k=k, n=n: una(k, n) for k in ks for n in ("pca", "svd")], n_jobs))
 
 
 def comparar_distancias_kmeans(df, k=8, n_silueta=10000, seed=SEED):

@@ -43,6 +43,23 @@ def test_parte_b():
     print(a, s, c, k, sep="\n")
 
 
+def test_paralelo_igual_a_serial():
+    """n_jobs reparte tareas pero no cambia las métricas (los tiempos sí)."""
+    d = df_sintetico(1200); f = folds_agrupados(d, 3)
+    for est in (modelo_base("LogisticRegression"), modelo_base("HistGradientBoosting", max_iter=30)):
+        a1 = mj.ap_vs_componentes(d, f, ks=(2, 4), estimador=est, n_jobs=1)
+        a2 = mj.ap_vs_componentes(d, f, ks=(2, 4), estimador=est, n_jobs=2)
+        pd.testing.assert_frame_equal(a1[["representacion", "auc_mean", "ap_mean", "ap_std"]], a2[["representacion", "auc_mean", "ap_mean", "ap_std"]], atol=1e-9)
+        s1 = mj.sensibilidad_umbral_hit(d, (0.7, 0.9), est, n_jobs=1)
+        s2 = mj.sensibilidad_umbral_hit(d, (0.7, 0.9), est, n_jobs=2)
+        pd.testing.assert_frame_equal(s1[["percentil", "tasa_hit", "auc_mean", "ap_mean"]], s2[["percentil", "tasa_hit", "auc_mean", "ap_mean"]], atol=1e-9)
+        v1 = mj.ap_svd_vs_pca(d, f, ks=(4,), estimador=est, n_jobs=1)
+        v2 = mj.ap_svd_vs_pca(d, f, ks=(4,), estimador=est, n_jobs=2)
+        pd.testing.assert_frame_equal(v1, v2, atol=1e-9)
+    assert mj._paralelo([lambda: 1, lambda: 2, lambda: 3], 8) == [1, 2, 3]      # n_jobs mayor que las tareas
+    print("n_jobs=2 coincide con n_jobs=1")
+
+
 def test_tamano_muestra_ab():
     base = 0.20527891760008873
     assert [mj.tamano_muestra_ab(base, o) for o in (0.25, 0.30, 0.40, 0.732)] == [689, 164, 43, 7]
@@ -51,4 +68,4 @@ def test_tamano_muestra_ab():
 
 
 if __name__ == "__main__":
-    test_matriz_confusion(); test_tamano_muestra_ab(); test_parte_b(); print("OK")
+    test_matriz_confusion(); test_tamano_muestra_ab(); test_parte_b(); test_paralelo_igual_a_serial(); print("OK")
