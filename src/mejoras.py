@@ -1,4 +1,4 @@
-"""Mejoras sugeridas por el docente en la presentación parcial (EFT).
+"""Funciones de apoyo para las ampliaciones pedidas en la revisión parcial (EFT); se usan desde los notebooks 03 y 05.
 
 Parte A (usa solo tablas ya generadas; no necesita el dataset):
     matriz_confusion_desde_politicas, graficar_matriz_confusion, graficar_pca_acumulada

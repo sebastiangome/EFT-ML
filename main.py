@@ -6,7 +6,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 NOTEBOOKS = ["01_datos_eda", "02_benchmark_lazypredict", "03_genero_pca_segmentacion",
-             "04_modelos_optimizacion", "05_evaluacion_conclusiones", "06_mejoras_docente"]
+             "04_modelos_optimizacion", "05_evaluacion_conclusiones"]
 
 def ejecutar_notebooks(etapas):
     import nbformat
@@ -29,13 +29,13 @@ def main():
     comandos = parser.add_subparsers(dest="comando")
     comandos.add_parser("datos", help="Preparar los datos (acción por defecto)")
     notebooks = comandos.add_parser("notebooks", help="Ejecutar todos los notebooks o solo algunas etapas")
-    notebooks.add_argument("etapas", nargs="*", metavar="NN", help="Etapas de 01 a 06, en orden de ejecución")
+    notebooks.add_argument("etapas", nargs="*", metavar="NN", help="Etapas de 01 a 05, en orden de ejecución")
     args = parser.parse_args()
     os.chdir(RAIZ)
     if args.comando == "notebooks":
         disponibles = {nombre[:2] for nombre in NOTEBOOKS}
         if set(args.etapas) - disponibles:
-            notebooks.error("Usa números de etapa entre 01 y 06.")
+            notebooks.error("Usa números de etapa entre 01 y 05.")
         ejecutar_notebooks(args.etapas)
     else:
         from src.pipeline import run

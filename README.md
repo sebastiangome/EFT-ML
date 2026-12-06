@@ -42,12 +42,12 @@ Con el entorno de conda, el notebook 02 puede mostrar un `RuntimeWarning` de `th
 ```
 data/raw/            dataset original; train/ y test/ guardan la partición generada
 data/processed/      matrices de referencia exportadas por el EDA
-notebooks/           los seis notebooks numerados (el 06 reúne las mejoras del docente)
+notebooks/           los cinco notebooks numerados
 src/pipeline.py      limpieza, partición agrupada y exportación
 src/modelado.py      pipelines sin fuga, CV agrupada, métricas, catálogo de modelos
 src/benchmark.py     benchmark exploratorio (LazyPredict)
 src/graficos.py      gráficos del EDA
-src/mejoras.py       mejoras del docente: matriz de confusión, PCA, umbral de hit, SVD, K-Means coseno
+src/mejoras.py       funciones de apoyo de los notebooks 03 y 05: matriz de confusión, PCA, umbral de hit, SVD, K-Means coseno, piloto A/B
 tests/               pruebas de humo de src/mejoras.py (python tests/test_mejoras.py)
 images/<etapa>/    figuras · output/tablas/<etapa>/  cifras de cada etapa
 models/            modelo final (modelo_final.joblib) y metadatos

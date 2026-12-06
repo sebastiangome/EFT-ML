@@ -259,30 +259,30 @@ Un solo snapshot sin dimensión temporal; el test ya se examinó en EV2 (reserva
 4. **Validar con split por artista y/o temporal** antes de prometer desempeño con artistas inéditos.
 5. Medir con un piloto A/B el efecto real de la promoción sobre la popularidad antes de escalar.
 
-### 10.5 Mejoras sugeridas en la revisión parcial (notebook 06)
+### 10.5 Ampliaciones de la revisión parcial (notebooks 03 y 05)
 
-El notebook `06_mejoras_docente` y el módulo `src/mejoras.py` (con pruebas en `tests/test_mejoras.py`) responden a las recomendaciones del docente.
+Cada ampliación está en el notebook donde corresponde (matriz de confusión, sensibilidad del corte y piloto A/B en el 05; PCA, SVD y K-Means coseno en el 03), con funciones de apoyo en `src/mejoras.py` (pruebas en `tests/test_mejoras.py`).
 
-**Matriz de confusión en el test** (18.034 canciones, 3.702 hits; reconstruida desde `41_politicas_decision.csv`, tabla `06_mejoras/50_matriz_confusion.csv`):
+**Matriz de confusión en el test** (18.034 canciones, 3.702 hits; reconstruida desde `41_politicas_decision.csv`, notebook 05, sección 4.1; tabla `05_evaluacion/50_matriz_confusion.csv`):
 
 | Política | VP | FP | FN | VN | Precisión | Recall |
 |---|---|---|---|---|---|---|
 | Top-10 % del lote | 1.320 | 484 | 2.382 | 13.848 | 73,2 % (azar 20,5 %) | 35,7 % |
 | Umbral F1 | 2.596 | 2.218 | 1.106 | 12.114 | 53,9 % | 70,1 % |
 
-![Matriz de confusión](../images/06_mejoras/20_matriz_confusion.png)
+![Matriz de confusión](../images/05_evaluacion/20_matriz_confusion.png)
 
 La política de presupuesto fijo prioriza precisión; el umbral F1 prioriza cobertura de hits. La elección depende del presupuesto de la campaña.
 
-**Varianza acumulada del PCA** (40 componentes guardados): 10 componentes explican 16,5 % y 40 explican 46,6 %.
+**Varianza acumulada del PCA** (notebook 03, sección 3.1; 40 componentes guardados): 10 componentes explican 16,5 % y 40 explican 46,6 %.
 
-![Varianza acumulada del PCA](../images/06_mejoras/21_pca_varianza_acumulada.png)
+![Varianza acumulada del PCA](../images/03_genero_pca/21_pca_varianza_acumulada.png)
 
-**Parte que requiere reentrenar (celdas B1 a B3 del notebook 06):** PCA con todos los componentes y AP según el número de componentes, sensibilidad al corte de popularidad (percentiles 70, 80 y 90), SVD truncado como alternativa a PCA y K-Means con distancia coseno. Se ejecutan con `python main.py notebooks 06` cuando existen `data/raw/` y `data/processed/`; sus resultados se guardan en `output/tablas/06_mejoras/` y no están incluidos en este informe hasta ejecutarlas.
+**Parte que requiere reentrenar:** PCA con todos los componentes y AP según el número de componentes, sensibilidad al corte de popularidad (percentiles 70, 80 y 90), SVD truncado como alternativa a PCA y K-Means con distancia coseno. Están en el notebook 03 (secciones 3.2, 3.3 y 4.1; tablas 51, 52, 54 y 55 en `03_genero_pca/`) y en el notebook 05 (sección 7; tabla 53 en `05_evaluacion/`). Se ejecutan con `python main.py notebooks 03 05` cuando existe el dataset en `data/raw/`; sus resultados no están incluidos en este informe hasta ejecutarlas.
 
-**Piloto A/B (diseño propuesto, no ejecutado):** grupo A (control, sin modelo) y grupo B (experimento, promoción según el modelo), asignados al azar y medidos en el mismo período. Se mediría tiempo de escucha y retención de usuarios (se propone comparar canciones vs podcast, alcance por confirmar). Se escala la inversión solo si B supera a A de forma estable.
+**Piloto A/B (notebook 05, sección 10; diseño propuesto, no ejecutado):** grupo A (control, sin modelo) y grupo B (experimento, promoción según el modelo), asignados al azar y medidos en el mismo período. Se mediría tiempo de escucha y retención de usuarios (se propone comparar canciones vs podcast, alcance por confirmar). Se escala la inversión solo si B supera a A de forma estable.
 
-Canciones por grupo para detectar la mejora en la tasa de hit (95 % de confianza, 80 % de potencia, comparación de dos proporciones; tabla `06_mejoras/56_tamano_muestra_ab.csv`). Es una estimación con supuestos, no un resultado del experimento:
+Canciones por grupo para detectar la mejora en la tasa de hit (95 % de confianza, 80 % de potencia, comparación de dos proporciones; tabla `05_evaluacion/56_tamano_muestra_ab.csv`). Es una estimación con supuestos, no un resultado del experimento:
 
 | Hit en A (azar) | Hit en B | Canciones por grupo |
 |---|---|---|
@@ -307,7 +307,7 @@ Canciones por grupo para detectar la mejora en la tasa de hit (95 % de confianza
 data/raw/            Spotify_Tracks_Dataset.csv (+ train/ y test/ generados)
 data/processed/      matrices de referencia exportadas por el EDA
 notebooks/           01_datos_eda · 02_benchmark_lazypredict · 03_genero_pca_segmentacion
-                     04_modelos_optimizacion · 05_evaluacion_conclusiones · 06_mejoras_docente
+                     04_modelos_optimizacion · 05_evaluacion_conclusiones
 src/                 pipeline.py (datos) · modelado.py (pipelines, CV, métricas) · benchmark.py · graficos.py
 images/<etapa>/  figuras · output/tablas/<etapa>/  cifras de cada etapa · models/  modelo final
 docs/                informe_tecnico.md y notas por etapa: 1_eda, 2_modelo, 3_evaluacion
@@ -323,4 +323,4 @@ Ejecución: crear el entorno con `pip install -r requirements.txt` (versiones fi
 | IE9 Optimización de hiperparámetros | 20 % | Sección 8.2; notebook 04 (secciones 4 y 5), tablas 29, 30 y 33 |
 | IE10 Técnicas de ensamble | 30 % | Sección 8.1; notebook 04 (secciones 2, 3 y 6), tablas 26 a 28, 31, 32, 35 y 36 |
 | IE11 Capacidad de generalización | 20 % | Secciones 6, 9.1 y 9.2; CV agrupada (notebook 04) y test (notebook 05), tablas 31, 32, 39 y 40 |
-| IE12 Selección y justificación de la solución | 30 % | Sección 10.1; notebook 05 (secciones 2 y 7), tablas 38, 38b y 47 |
+| IE12 Selección y justificación de la solución | 30 % | Sección 10.1; notebook 05 (secciones 2 y 8), tablas 38, 38b y 47 |
