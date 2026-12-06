@@ -132,6 +132,10 @@ Uso de negocio: el segmento de mayor tasa de hit es S6 (25,0 %) y el de menor es
 
 ![Segmentos K-Means](../images/03_genero_pca/12_segmentos_perfil.png)
 
+![Segmentos K-Means en el plano PCA de audio](../images/03_genero_pca/13_segmentos_pca2d.png)
+
+Gráfico de dispersión de 10.000 canciones al azar proyectadas con PCA de las variables de audio (PC1 y PC2 retienen 44 % de la varianza). El segmento 2 queda más separado y los demás se superponen, de acuerdo con la silueta baja (0,166). El PCA se usa solo para visualizar; K-Means se ajusta con todas las variables de audio.
+
 ### 7.4 Modelos comparados
 Regresión logística (referencia lineal), árbol de decisión (modelo simple), **Random Forest** y **ExtraTrees** (bagging) e **HistGradientBoosting** (boosting). Todos con semilla fija 42 y el mismo preprocesamiento.
 
@@ -276,7 +280,26 @@ La política de presupuesto fijo prioriza precisión; el umbral F1 prioriza cobe
 
 **Parte que requiere reentrenar (celdas B1 a B3 del notebook 06):** PCA con todos los componentes y AP según el número de componentes, sensibilidad al corte de popularidad (percentiles 70, 80 y 90), SVD truncado como alternativa a PCA y K-Means con distancia coseno. Se ejecutan con `python main.py notebooks 06` cuando existen `data/raw/` y `data/processed/`; sus resultados se guardan en `output/tablas/06_mejoras/` y no están incluidos en este informe hasta ejecutarlas.
 
-**Piloto A/B (diseño propuesto, no ejecutado):** grupo A (control, sin modelo) y grupo B (experimento, promoción según el modelo), asignados al azar y medidos en el mismo período. Indicadores sugeridos por el docente: tiempo de escucha y retención de usuarios. Se escala la inversión solo si B supera a A de forma estable. El proyecto no tiene datos de uso de usuarios, por eso no se ejecuta.
+**Piloto A/B (diseño propuesto, no ejecutado):** grupo A (control, sin modelo) y grupo B (experimento, promoción según el modelo), asignados al azar y medidos en el mismo período. Se mediría tiempo de escucha y retención de usuarios (se propone comparar canciones vs podcast, alcance por confirmar). Se escala la inversión solo si B supera a A de forma estable.
+
+Canciones por grupo para detectar la mejora en la tasa de hit (95 % de confianza, 80 % de potencia, comparación de dos proporciones; tabla `06_mejoras/56_tamano_muestra_ab.csv`). Es una estimación con supuestos, no un resultado del experimento:
+
+| Hit en A (azar) | Hit en B | Canciones por grupo |
+|---|---|---|
+| 20,5 % | 25 % | 689 |
+| 20,5 % | 30 % | 164 |
+| 20,5 % | 40 % | 43 |
+| 20,5 % | 73,2 % (precisión del top-10 % en el test) | 7 |
+
+**Qué falta para comprobar al 100 % si afecta:**
+
+1. Datos de usuarios (tiempo de escucha y retención): el dataset solo tiene atributos de canciones y su popularidad en un instante.
+2. Una plataforma que promocione a un grupo y no al otro, con asignación aleatoria.
+3. Dimensión temporal: no se midió cuánto demora la popularidad en reaccionar, por lo que no se puede estimar la duración del piloto.
+4. Efecto mínimo que valga la inversión, definido con el negocio.
+5. Definir la unidad (canciones o usuarios) y el alcance de "canciones vs podcast".
+6. Registrar el criterio de éxito antes de empezar y congelar el modelo.
+7. Controlar factores externos: misma ventana de tiempo y sin otras campañas que contaminen a A o a B.
 
 ## 11. Reproducibilidad y estructura del proyecto
 

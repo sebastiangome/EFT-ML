@@ -43,5 +43,12 @@ def test_parte_b():
     print(a, s, c, k, sep="\n")
 
 
+def test_tamano_muestra_ab():
+    base = 0.20527891760008873
+    assert [mj.tamano_muestra_ab(base, o) for o in (0.25, 0.30, 0.40, 0.732)] == [689, 164, 43, 7]
+    assert mj.tamano_muestra_ab(base, 0.30, potencia=0.9) > mj.tamano_muestra_ab(base, 0.30)   # mas potencia, mas muestra
+    assert mj.tamano_muestra_ab(base, 0.25) == mj.tamano_muestra_ab(0.25, base)               # simetrica
+
+
 if __name__ == "__main__":
-    test_matriz_confusion(); test_parte_b(); print("OK")
+    test_matriz_confusion(); test_tamano_muestra_ab(); test_parte_b(); print("OK")

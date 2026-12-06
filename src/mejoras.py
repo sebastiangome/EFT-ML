@@ -9,6 +9,7 @@ Parte B (necesita data/processed y data/raw; reentrena modelos):
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from scipy.stats import norm
 from sklearn.cluster import KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.decomposition import PCA, TruncatedSVD
@@ -40,21 +41,35 @@ def matriz_confusion_desde_politicas(politicas, n_total, tasa_hit):
     return pd.DataFrame(filas)
 
 
+def _color_texto(rgba):
+    """Negro o blanco, el que tenga mayor contraste con el color de fondo de la celda."""
+    def lin(c): return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    lum = 0.2126 * lin(rgba[0]) + 0.7152 * lin(rgba[1]) + 0.0722 * lin(rgba[2])
+    return "black" if (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) else "white"
+
+
 def graficar_matriz_confusion(cm, nombre="20_matriz_confusion.png"):
-    """Una matriz por política: filas = realidad, columnas = decisión del modelo."""
-    fig, axes = plt.subplots(1, len(cm), figsize=(5.2 * len(cm), 4.6), layout="constrained")
+    """Una matriz por política: filas = realidad, columnas = decisión del modelo.
+    Números grandes y color de texto con contraste automático, para que se lean al proyectarlos."""
+    cmap = plt.get_cmap("Greens")
+    fig, axes = plt.subplots(1, len(cm), figsize=(7.2 * len(cm), 7), layout="constrained")
     axes = np.atleast_1d(axes)
     for ax, (_, r) in zip(axes, cm.iterrows()):
         m = np.array([[r.VP, r.FN], [r.FP, r.VN]])
-        ax.imshow(m / m.sum(axis=1, keepdims=True), cmap="Greens", vmin=0, vmax=1)
+        frac = m / m.sum(axis=1, keepdims=True)
+        ax.imshow(frac, cmap=cmap, vmin=0, vmax=1.5)          # vmax > 1: los verdes oscuros no tapan el texto
         for i in range(2):
             for j in range(2):
-                ax.text(j, i, f"{m[i, j]:,}".replace(",", ".") + f"\n({m[i, j] / m[i].sum():.0%} de la fila)",
-                        ha="center", va="center", fontsize=10,
-                        color="white" if m[i, j] / m[i].sum() > 0.6 else "black")
-        ax.set(xticks=[0, 1], yticks=[0, 1], xticklabels=["promocionada", "no promocionada"],
-               yticklabels=["hit real", "no hit real"], xlabel="decisión del modelo", title=r.politica, )
-    fig.suptitle("Matriz de confusión en test (18.034 canciones)")
+                col = _color_texto(cmap(frac[i, j] / 1.5))
+                ax.text(j, i - 0.07, f"{m[i, j]:,}".replace(",", "."), ha="center", va="center",
+                        fontsize=30, fontweight="bold", color=col)
+                ax.text(j, i + 0.17, f"{frac[i, j]:.0%} de la fila", ha="center", va="center", fontsize=16, color=col)
+        ax.set_xticks([0, 1], ["promocionada", "no promocionada"], fontsize=16)
+        ax.set_yticks([0, 1], ["hit real", "no hit real"], fontsize=16)
+        ax.set_xlabel("decisión del modelo", fontsize=16)
+        ax.set_title(r.politica, fontsize=19, pad=12)
+        for lado in ax.spines.values(): lado.set_visible(False)
+    fig.suptitle("Matriz de confusión en test (18.034 canciones)", fontsize=22)
     gr._save(fig, nombre)
 
 
@@ -153,3 +168,18 @@ def comparar_distancias_kmeans(df, k=8, n_silueta=10000, seed=SEED):
                       "tasa_hit_min": tasas.min(), "tasa_hit_max": tasas.max(),
                       "ARI_vs_euclidiana": adjusted_rand_score(l_euc, lab)})
     return pd.DataFrame(filas)
+
+
+# ====================================================================== PARTE C (piloto A/B)
+def tamano_muestra_ab(p_control, p_experimento, alpha=0.05, potencia=0.80):
+    """Canciones necesarias por grupo para detectar que la tasa de hit del grupo B (experimento)
+    difiere de la del grupo A (control) con una prueba bilateral de dos proporciones (aprox. arcoseno)."""
+    h = 2 * np.arcsin(np.sqrt(p_experimento)) - 2 * np.arcsin(np.sqrt(p_control))
+    if h == 0:
+        raise ValueError("Las tasas son iguales: no hay efecto que detectar.")
+    return int(np.ceil(((norm.ppf(1 - alpha / 2) + norm.ppf(potencia)) / h) ** 2))
+
+
+def tabla_tamano_muestra_ab(p_control, objetivos, alpha=0.05, potencia=0.80):
+    return pd.DataFrame({"tasa_hit_control": p_control, "tasa_hit_experimento": list(objetivos),
+                         "canciones_por_grupo": [tamano_muestra_ab(p_control, o, alpha, potencia) for o in objetivos]})
