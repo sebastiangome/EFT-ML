@@ -282,7 +282,7 @@ La política de presupuesto fijo prioriza precisión; el umbral F1 prioriza cobe
 
 **Piloto A/B (notebook 05, sección 10; diseño propuesto, no ejecutado):** grupo A (control, sin modelo) y grupo B (experimento, promoción según el modelo), asignados al azar y medidos en el mismo período. Se mediría tiempo de escucha y retención de usuarios (se propone comparar canciones vs podcast, alcance por confirmar). Se escala la inversión solo si B supera a A de forma estable.
 
-Canciones por grupo para detectar la mejora en la tasa de hit (95 % de confianza, 80 % de potencia, comparación de dos proporciones; tabla `05_evaluacion/56_tamano_muestra_ab.csv`). Es una estimación con supuestos, no un resultado del experimento:
+Canciones por grupo para detectar la mejora en la tasa de hit, comparando dos proporciones con 95 % de confianza y 80 % de potencia (tabla `05_evaluacion/56_tamano_muestra_ab.csv`). Ambos valores son convenciones estadísticas, no salen del dataset ni de un requisito del proyecto; los porcentajes de B son escenarios hipotéticos (solo 73,2 % es un dato: la precisión del top-10 % en el test). Es una estimación con supuestos, no un resultado del experimento:
 
 | Hit en A (azar) | Hit en B | Canciones por grupo |
 |---|---|---|
