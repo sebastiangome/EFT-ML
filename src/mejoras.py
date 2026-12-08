@@ -10,6 +10,7 @@ ap_svd_vs_pca) aceptan n_jobs: reparten esas tareas entre procesos (ver src/conf
 El número de trabajadores solo cambia el tiempo, no las métricas.
 """
 import numpy as np
+from matplotlib.lines import Line2D
 import pandas as pd
 import matplotlib.pyplot as plt
 from scipy.stats import norm
@@ -94,17 +95,38 @@ def graficar_matriz_confusion(cm, nombre="20_matriz_confusion.png"):
     gr._save(fig, nombre)
 
 
-def graficar_pca_acumulada(tabla, nombre="21_pca_varianza_acumulada.png", cortes=(10, 40)):
-    """Varianza por componente (barras) y acumulada (línea) con los cortes marcados."""
+def componentes_para_varianza(tabla, umbral):
+    """Menor número de componentes cuya varianza acumulada llega al umbral (p. ej. 0,95)."""
+    return int(tabla.loc[tabla.acumulada >= umbral, "componente"].iloc[0])
+
+
+def graficar_pca_acumulada(tabla, nombre="21_pca_varianza_acumulada.png", cortes=(10, 40), umbrales=()):
+    """Varianza por componente (barras) y acumulada (línea).
+    Los cortes (n.º de componentes) y los umbrales (p. ej. 0,95) se marcan sobre la curva con un punto y
+    se listan en un cuadro de texto, para que ninguna etiqueta se pise con otra."""
     fig, ax = plt.subplots(figsize=(8, 4.5), layout="constrained")
     ax.bar(tabla.componente, tabla.varianza, color=gr.SPOTIFY_GREEN, alpha=.6, label="por componente")
     ax.set(xlabel="número de componentes", ylabel="varianza explicada por componente")
     ax2 = ax.twinx()
     ax2.plot(tabla.componente, tabla.acumulada, color=gr.RED, marker="o", ms=3, label="acumulada")
     ax2.set(ylabel="varianza acumulada", ylim=(0, 1))
+    marcas = []
     for c in cortes:
         v = float(tabla.loc[tabla.componente == c, "acumulada"].iloc[0])
-        ax2.annotate(f"{c} comp.: {v:.1%}", (c, v), textcoords="offset points", xytext=(8, 22), ha="left", arrowprops={"arrowstyle": "-", "color": "gray"})
+        ax2.plot([c], [v], marker="o", ms=8, mfc="none", mec="black", mew=1.2)
+        marcas.append((c, v, "o"))
+    for u in umbrales:
+        n = componentes_para_varianza(tabla, u)
+        ax2.plot([n], [u], marker="D", ms=7, mfc="none", mec="black", mew=1.2)
+        marcas.append((n, u, "D"))
+    if marcas:
+        # una sola leyenda, mismo formato en todas las filas: "N comp. → X % de varianza"
+        marcas.sort(key=lambda m: m[0])
+        handles = [Line2D([], [], ls="", marker=m, ms=7, mfc="none", mec="black", mew=1.2,
+                          label=f"{n:>3} comp. → {v:.1%} de la varianza") for n, v, m in marcas]
+        ax2.legend(handles=handles, loc="upper left", bbox_to_anchor=(.08, .98), fontsize=8.5,
+                   title="○ corte fijo   ◇ umbral de varianza", title_fontsize=8.5, frameon=True, framealpha=.95,
+                   prop={"family": "monospace", "size": 8.5})
     ax.set_title("PCA de géneros: varianza explicada y acumulada")
     gr._save(fig, nombre)
 

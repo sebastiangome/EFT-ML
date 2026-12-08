@@ -109,6 +109,7 @@ Notebook `03_genero_pca_segmentacion.ipynb`. Con regresión logística y HistGra
 
 - El género aporta muchísimo: sin género el AP es 0,323 (logística) y 0,392 (HGB); con multi-hot 0,580 y 0,640.
 - El multi-hot casi no se comprime: 10 componentes explican 16,5 % de la varianza y 40 explican 46,6 %.
+- Más componentes casi no ayudan (HistGradientBoosting, tabla `03_genero_pca/52_ap_vs_componentes.csv`): el AP pasa de 0,648 con 5 componentes a 0,664 con 40 y a 0,667 con 60 y con 80, una mejora de 0,003 frente a una desviación entre pliegues de 0,006 a 0,008. Llegar al 95 % de la varianza exige 100 de los 114 componentes (80 % con 79 y 90 % con 92; tabla `51_pca_varianza_completa.csv`): la curva sube casi en línea recta, sin codo.
 - La regla fijada (mayor AP medio entre ambos modelos; preferir la opción más simple si cae dentro de una desviación estándar) eligió **completo**. Solo para HGB la mejor opción fue **pca_40** (AP 0,664 frente a 0,640), pero la logística pierde mucho con PCA; PCA no resulta superior de forma general; la regla promedia regresión logística e HistGradientBoosting, mientras que los modelos finales son de árboles y Random Forest y ExtraTrees no se probaron con PCA.
 
 ![Representaciones del género](../images/03_genero_pca/09_representaciones_genero.png)
