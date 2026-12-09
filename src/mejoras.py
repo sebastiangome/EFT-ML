@@ -179,22 +179,50 @@ def _preprocesador_svd(k):
     ], verbose_feature_names_out=False)
 
 
-def ap_svd_vs_pca(df, folds, ks=(20, 40), estimador=None, n_jobs=1):
+def svd_pca_por_fold(df, folds, ks=(20, 40), estimador=None, n_jobs=1):
     """Alternativa a PCA: SVD truncado (no centra los datos, trabaja directo sobre el multi-hot).
-    Cada par (método, componentes) es una tarea independiente: con n_jobs > 1 se reparten entre procesos."""
+    Devuelve el AUC y el AP de cada pliegue para cada (método, componentes), con los mismos pliegues
+    para ambos métodos (permite comparar pareado). Cada par es una tarea: con n_jobs > 1 se reparten."""
     est = estimador if estimador is not None else modelo_base("HistGradientBoosting")
 
     def una(k, nombre):
-        res = []
-        for a, b in folds:
+        filas = []
+        for n, (a, b) in enumerate(folds, 1):
             pipe = crear_pipeline(est, "pca", k) if nombre == "pca" else Pipeline(
                 [("prep", _preprocesador_svd(k)), ("modelo", est)])
             pipe = pipe.fit(df[COLUMNAS_X].iloc[a], df["hit"].to_numpy()[a])
-            res.append(metricas(df["hit"].to_numpy()[b], pipe.predict_proba(df[COLUMNAS_X].iloc[b])[:, 1]))
-        t = pd.DataFrame(res)
-        return {"metodo": nombre, "n_componentes": k, "auc_mean": t.auc.mean(), "ap_mean": t.ap.mean(),
-                "ap_std": t.ap.std(ddof=1)}
-    return pd.DataFrame(_paralelo([lambda k=k, n=n: una(k, n) for k in ks for n in ("pca", "svd")], n_jobs))
+            m = metricas(df["hit"].to_numpy()[b], pipe.predict_proba(df[COLUMNAS_X].iloc[b])[:, 1])
+            filas.append({"metodo": nombre, "n_componentes": k, "fold": n, "auc": m["auc"], "ap": m["ap"]})
+        return filas
+    tareas = [lambda k=k, n=n: una(k, n) for k in ks for n in ("pca", "svd")]
+    return pd.DataFrame([f for filas in _paralelo(tareas, n_jobs) for f in filas])
+
+
+def resumen_svd_pca(detalle):
+    """Promedio y desviación entre pliegues de cada (método, componentes)."""
+    g = detalle.groupby(["n_componentes", "metodo"], sort=False)
+    r = g.agg(auc_mean=("auc", "mean"), ap_mean=("ap", "mean"), ap_std=("ap", lambda x: x.std(ddof=1))).reset_index()
+    return r[["metodo", "n_componentes", "auc_mean", "ap_mean", "ap_std"]]
+
+
+def comparacion_pareada(detalle):
+    """SVD menos PCA pliegue por pliegue (mismos pliegues): diferencia media y su desviación,
+    en cuántos pliegues gana el SVD y p-valor de la prueba t pareada (con pocos pliegues es orientativo)."""
+    from scipy.stats import ttest_rel
+    filas = []
+    for k, d in detalle.groupby("n_componentes", sort=False):
+        p = d[d.metodo == "pca"].sort_values("fold").ap.to_numpy()
+        v = d[d.metodo == "svd"].sort_values("fold").ap.to_numpy()
+        dif = v - p
+        filas.append({"n_componentes": k, "dif_ap_media": dif.mean(), "dif_ap_std": dif.std(ddof=1),
+                      "pliegues_donde_gana_svd": int((dif > 0).sum()), "pliegues": len(dif),
+                      "p_valor_t_pareada": float(ttest_rel(v, p).pvalue)})
+    return pd.DataFrame(filas)
+
+
+def ap_svd_vs_pca(df, folds, ks=(20, 40), estimador=None, n_jobs=1):
+    """Resumen (promedio y desviación entre pliegues) de svd_pca_por_fold."""
+    return resumen_svd_pca(svd_pca_por_fold(df, folds, ks, estimador, n_jobs))
 
 
 def comparar_distancias_kmeans(df, k=8, n_silueta=10000, seed=SEED):

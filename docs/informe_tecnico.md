@@ -110,6 +110,7 @@ Notebook `03_genero_pca_segmentacion.ipynb`. Con regresión logística y HistGra
 - El género aporta muchísimo: sin género el AP es 0,323 (logística) y 0,392 (HGB); con multi-hot 0,580 y 0,640.
 - El multi-hot casi no se comprime: 10 componentes explican 16,5 % de la varianza y 40 explican 46,6 %.
 - Más componentes casi no ayudan (HistGradientBoosting, tabla `03_genero_pca/52_ap_vs_componentes.csv`): el AP pasa de 0,648 con 5 componentes a 0,664 con 40 y a 0,667 con 60 y con 80, una mejora de 0,003 frente a una desviación entre pliegues de 0,006 a 0,008. Llegar al 95 % de la varianza exige 100 de los 114 componentes (80 % con 79 y 90 % con 92; tabla `51_pca_varianza_completa.csv`): la curva sube casi en línea recta, sin codo.
+- SVD truncado como alternativa al PCA (HistGradientBoosting, mismos 5 pliegues; tablas `54_svd_vs_pca.csv` y `57_svd_vs_pca_pareado.csv`): el AP del SVD es 0,664, 0,668, 0,669 y 0,671 con 20, 40, 60 y 80 componentes, frente a 0,661, 0,664, 0,667 y 0,667 del PCA (+0,002 a +0,004). El SVD gana en los 5 pliegues con 40 (p = 0,014) y con 80 (p = 0,074), y en 3 de 5 con 20 (p = 0,43) y con 60 (p = 0,11): tiende a ser algo mejor, pero la ventaja es muy pequeña y solo con 40 componentes es estadísticamente clara; con 5 pliegues que comparten datos de entrenamiento el p-valor es orientativo. El modelo final no usa reducción de dimensión, así que no cambia la elección.
 - La regla fijada (mayor AP medio entre ambos modelos; preferir la opción más simple si cae dentro de una desviación estándar) eligió **completo**. Solo para HGB la mejor opción fue **pca_40** (AP 0,664 frente a 0,640), pero la logística pierde mucho con PCA; PCA no resulta superior de forma general; la regla promedia regresión logística e HistGradientBoosting, mientras que los modelos finales son de árboles y Random Forest y ExtraTrees no se probaron con PCA.
 
 ![Representaciones del género](../images/03_genero_pca/09_representaciones_genero.png)
@@ -130,6 +131,8 @@ Se evaluó *k* de 2 a 10 con inercia, silueta y Davies-Bouldin; la regla fijada 
 
 
 Uso de negocio: el segmento de mayor tasa de hit es S6 (25,0 %) y el de menor es S0 (2,0 %). Como variable predictiva, el segmento aporta -0,0008 de AP en promedio (desviación 0,0026), por lo que **no se incorpora** al modelo: el género y el audio ya capturan esa información.
+
+Como alternativa a la distancia euclidiana se probó K-Means con distancia coseno (filas normalizadas a norma 1) con el mismo *k* = 8 (tabla `03_genero_pca/55_kmeans_distancias.csv`). Los segmentos cambian bastante (ARI frente a la euclidiana 0,634) y las tasas de hit por segmento quedan más parecidas (0,109 a 0,292, frente a 0,020 a 0,250 con la euclidiana). La silueta de cada una (0,281 coseno y 0,168 euclidiana) se mide en su propia métrica y no es comparable. Como los segmentos se usan para distinguir grupos con tasas de hit muy distintas, se mantiene la distancia euclidiana.
 
 ![Segmentos K-Means](../images/03_genero_pca/12_segmentos_perfil.png)
 
@@ -277,9 +280,11 @@ La política de presupuesto fijo prioriza precisión; el umbral F1 prioriza cobe
 
 **Varianza acumulada del PCA** (notebook 03, sección 3.1; 40 componentes guardados): 10 componentes explican 16,5 % y 40 explican 46,6 %.
 
+Con todos los componentes (notebook 03, sección 3.2; tabla `51_pca_varianza_completa.csv`) la curva sube casi en línea recta, sin codo: el 80 % de la varianza necesita 79 componentes, el 90 % necesita 92 y el 95 % necesita 100 de 114 (`images/03_genero_pca/22_pca_varianza_acumulada_completa.png`). El AP según el número de componentes se resume en la sección 7.2.
+
 ![Varianza acumulada del PCA](../images/03_genero_pca/21_pca_varianza_acumulada.png)
 
-**Parte que requiere reentrenar:** PCA con todos los componentes y AP según el número de componentes, sensibilidad al corte de popularidad (percentiles 70, 80 y 90), SVD truncado como alternativa a PCA y K-Means con distancia coseno. Están en el notebook 03 (secciones 3.2, 3.3 y 4.1; tablas 51, 52, 54 y 55 en `03_genero_pca/`) y en el notebook 05 (sección 7; tabla 53 en `05_evaluacion/`). Se ejecutan con `python main.py notebooks 03 05` cuando existe el dataset en `data/raw/`; sus resultados no están incluidos en este informe hasta ejecutarlas.
+**Resultados ya ejecutados (notebook 03):** PCA con todos los componentes y AP según el número de componentes (sección 3.2; tablas 51 y 52), SVD truncado como alternativa al PCA (sección 3.3; tablas 54 y 57) y K-Means con distancia coseno (sección 4.1; tabla 55), todas en `03_genero_pca/` y resumidas en las secciones 7.2 y 7.3. **Pendiente de ejecutar:** la sensibilidad al corte de popularidad (percentiles 70, 80 y 90; notebook 05, sección 7; tabla 53 en `05_evaluacion/`), cuyos resultados no están incluidos en este informe hasta ejecutarla. Se ejecuta con `python main.py notebooks 03 05` cuando existe el dataset en `data/raw/`.
 
 **Piloto A/B (notebook 05, sección 10; diseño propuesto, no ejecutado):** grupo A (control, sin modelo) y grupo B (experimento, promoción según el modelo), asignados al azar y medidos en el mismo período. Se mediría tiempo de escucha y retención de usuarios (se propone comparar canciones vs podcast, alcance por confirmar). Se escala la inversión solo si B supera a A de forma estable.
 
