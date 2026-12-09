@@ -85,6 +85,8 @@ Notebook `01_datos_eda.ipynb`. El EDA se hizo **solo sobre train**; el test se r
 | Evaluación | CV agrupada, test único, política de decisión, equidad | `04`, `05` |
 | Despliegue | Modelo guardado, ejemplo de uso y recomendaciones | `05` |
 
+**Trabajo colaborativo.** El equipo (Bruno Miranda, Carlos Hidalgo y Sebastian Gomez) trabajó sobre un repositorio compartido en GitHub, con el código reutilizable en `src/`, un notebook por etapa y las cifras de cada etapa guardadas en `output/tablas/`. Así cada integrante puede reproducir y revisar los resultados de los demás (ver sección 11).
+
 **Esquema de validación.** El benchmark exploratorio de LazyPredict usa una sola partición interna de train con `GroupShuffleSplit`, agrupada por `song_key`. Para comparar los modelos supervisados, el notebook 04 usa `StratifiedGroupKFold`, que mantiene juntas las canciones con la misma clave y procura conservar la proporción de hits en cada pliegue. En esas comparaciones, el pipeline ajusta las transformaciones de cada modelo con los datos de entrenamiento del pliegue.
 
 ## 7. Desarrollo de los modelos de aprendizaje automático
