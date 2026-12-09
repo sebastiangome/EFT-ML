@@ -220,6 +220,27 @@ def comparacion_pareada(detalle):
     return pd.DataFrame(filas)
 
 
+def graficar_svd_vs_pca(detalle, nombre="23_svd_vs_pca.png"):
+    """Barras agrupadas: AP promedio de PCA y SVD por número de componentes, con el valor sobre cada barra
+    y, bajo cada grupo, en cuántos pliegues gana el SVD (los pliegues son los mismos para ambos).
+    El eje parte de un valor cercano al mínimo para que se vea una diferencia de milésimas."""
+    mu = detalle.pivot_table(index="n_componentes", columns="metodo", values="ap")
+    p = detalle.pivot_table(index=["n_componentes", "fold"], columns="metodo", values="ap")
+    gana = (p["svd"] > p["pca"]).groupby("n_componentes").agg(["sum", "count"])
+    x = np.arange(len(mu)); w = .38
+    fig, ax = plt.subplots(figsize=(7.5, 4.5), layout="constrained")
+    for off, m, c in ((-w / 2, "pca", gr.RED), (w / 2, "svd", gr.SPOTIFY_GREEN)):
+        b = ax.bar(x + off, mu[m], w, color=c, alpha=.9, label=m.upper())
+        ax.bar_label(b, labels=[f"{v:.3f}" for v in mu[m]], padding=3, fontsize=9)
+    ax.set_xticks(x, [f"{k} comp.\nSVD gana en {int(gana.loc[k, 'sum'])} de {int(gana.loc[k, 'count'])}" for k in mu.index])
+    piso = np.floor((mu.min().min() - .006) * 100) / 100
+    ax.set_ylim(piso, mu.max().max() + .006)
+    ax.set(ylabel=f"AP promedio (el eje parte en {piso:.2f})")
+    ax.set_title("SVD frente a PCA: AP promedio de la validación cruzada")
+    ax.legend(loc="upper left")
+    gr._save(fig, nombre)
+
+
 def ap_svd_vs_pca(df, folds, ks=(20, 40), estimador=None, n_jobs=1):
     """Resumen (promedio y desviación entre pliegues) de svd_pca_por_fold."""
     return resumen_svd_pca(svd_pca_por_fold(df, folds, ks, estimador, n_jobs))

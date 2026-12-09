@@ -40,6 +40,7 @@ def test_parte_b():
     s = mj.sensibilidad_umbral_hit(d, (0.7, 0.9), est); assert len(s) == 2 and s.tasa_hit.iloc[0] > s.tasa_hit.iloc[1]
     c = mj.ap_svd_vs_pca(d, f, ks=(4,), estimador=est); assert set(c.metodo) == {"pca", "svd"}
     det = mj.svd_pca_por_fold(d, f, ks=(4,), estimador=est); assert len(det) == 2 * len(f)
+    mj.graficar_svd_vs_pca(det, "zz_test_svd.png")
     pa = mj.comparacion_pareada(det); assert pa.pliegues.iloc[0] == len(f) and 0 <= pa.p_valor_t_pareada.iloc[0] <= 1
     pd.testing.assert_frame_equal(mj.resumen_svd_pca(det).reset_index(drop=True), c.reset_index(drop=True), atol=1e-9)
     k = mj.comparar_distancias_kmeans(d, k=4, n_silueta=500); assert len(k) == 2 and k.ARI_vs_euclidiana.iloc[0] == 1
