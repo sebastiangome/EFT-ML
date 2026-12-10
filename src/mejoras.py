@@ -5,7 +5,7 @@ Parte A (usa solo tablas ya generadas; no necesita el dataset):
 Parte B (necesita data/processed y data/raw; reentrena modelos):
     varianza_pca_completa, ap_vs_componentes, sensibilidad_umbral_hit,
     ap_svd_vs_pca, comparar_distancias_kmeans, comparar_eda_train_vs_todo, graficar_eda_cifras,
-    graficar_eda_correlaciones, graficar_eda_train_vs_todo
+    graficar_eda_correlaciones, graficar_eda_train_vs_todo, graficar_correlaciones_hit, graficar_pares_colineales
 Las funciones que ajustan varios modelos independientes (ap_vs_componentes, sensibilidad_umbral_hit,
 ap_svd_vs_pca) aceptan n_jobs: reparten esas tareas entre procesos (ver src/config_recursos.py).
 El número de trabajadores solo cambia el tiempo, no las métricas.
@@ -350,3 +350,52 @@ def graficar_eda_train_vs_todo(tabla):
     """Genera los dos graficos separados (cifras y correlaciones)."""
     graficar_eda_cifras(tabla)
     graficar_eda_correlaciones(tabla)
+
+
+def _matriz_corr(corr):
+    c = corr.copy()
+    if c.columns[0].startswith("Unnamed") or c.columns[0] == "":
+        c = c.set_index(c.columns[0])
+    return c
+
+
+def graficar_correlaciones_hit(corr, nombre="26_correlacion_con_hit.png"):
+    """Barras horizontales con la correlacion de cada variable predictora con el hit, ordenadas por tamano.
+    Recibe la matriz de correlaciones del EDA (tabla 07_correlaciones_train.csv). Muestra que ninguna pasa de |r| = 0,10."""
+    c = _matriz_corr(corr)
+    r = c["hit"].drop(["hit", "popularity"], errors="ignore")
+    r = r.reindex(r.abs().sort_values(ascending=False).index)
+    fig, ax = plt.subplots(figsize=(7.5, 6))
+    colores = [_VERDE if v > 0 else "#d9534f" for v in r]
+    ax.barh(range(len(r)), r.values, color=colores)
+    ax.set_yticks(range(len(r))); ax.set_yticklabels(r.index, fontsize=11); ax.invert_yaxis()
+    ax.axvline(0, color="black", lw=.8)
+    lim = 0.15
+    ax.set_xlim(-lim, lim)
+    for x in (-0.10, 0.10):
+        ax.axvline(x, color=_GRIS, ls="--", lw=1)
+    ax.text(0.10, -0.9, "|r| = 0,10", ha="center", fontsize=10, color=_GRIS)
+    ax.set_xlabel("Correlación con el hit (train)", fontsize=12)
+    ax.set_title("Ninguna variable supera |r| = 0,10\n(r = coeficiente de correlación)", fontsize=14)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    gr._save(fig, nombre)
+
+
+def graficar_pares_colineales(corr, n=6, nombre="27_pares_colineales.png"):
+    """Barras con los n pares de variables predictoras mas correlacionadas entre si (colinealidad)."""
+    c = _matriz_corr(corr).drop(index=["hit", "popularity"], errors="ignore").drop(columns=["hit", "popularity"], errors="ignore")
+    pares = [(a, b, c.loc[a, b]) for i, a in enumerate(c.index) for b in c.columns[i + 1:]]
+    pares = sorted(pares, key=lambda t: -abs(t[2]))[:n]
+    fig, ax = plt.subplots(figsize=(7.5, 6))
+    et = [f"{a} y\n{b}" for a, b, _ in pares]
+    ax.barh(range(len(pares)), [v for *_, v in pares], color=[_VERDE if v > 0 else "#d9534f" for *_, v in pares])
+    for k, (*_, v) in enumerate(pares):
+        ax.text(v + (0.02 if v > 0 else -0.02), k, f"{v:.2f}".replace(".", ","), va="center", ha="left" if v > 0 else "right", fontsize=12)
+    ax.set_yticks(range(len(pares))); ax.set_yticklabels(et, fontsize=10); ax.invert_yaxis()
+    ax.axvline(0, color="black", lw=.8); ax.set_xlim(-1, 1)
+    ax.set_xlabel("Correlación entre variables (train)", fontsize=12)
+    ax.set_title("Variables muy correlacionadas entre sí", fontsize=14)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    gr._save(fig, nombre)
