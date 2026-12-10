@@ -71,5 +71,41 @@ def test_tamano_muestra_ab():
     assert mj.tamano_muestra_ab(base, 0.25) == mj.tamano_muestra_ab(0.25, base)               # simetrica
 
 
+def gr_dir():
+    from src import graficos
+    return graficos.OUTPUT_DIR
+
+
+def test_comparar_eda_train_vs_todo():
+    import os
+    from src.pipeline import RAW_TRAIN_DIR, RAW_TEST_DIR
+    rt, re_ = (os.path.join(RAW_TRAIN_DIR, "raw_train.csv"), os.path.join(RAW_TEST_DIR, "raw_test.csv"))
+    if not (os.path.exists(rt) and os.path.exists(re_)):
+        print("sin data/raw: se omite test_comparar_eda_train_vs_todo")
+        return
+    tr, te = pd.read_csv(rt).sample(3000, random_state=0), pd.read_csv(re_).sample(800, random_state=0)
+    tabla = mj.comparar_eda_train_vs_todo(tr, te)
+    assert list(tabla.columns) == ["train", "todo", "diferencia"]
+    assert tabla.loc["filas", "todo"] == len(tr) + len(te) and tabla.loc["filas", "train"] == len(tr)
+    assert np.allclose(tabla["todo"] - tabla["train"], tabla["diferencia"])
+    assert 0 < tabla.loc["hits_pct", "train"] < 50
+    assert tabla.filter(like="corr_hit", axis=0).abs().max().max() < 1
+    mj.graficar_eda_cifras(tabla, "zz_test_eda1.png")
+    mj.graficar_eda_correlaciones(tabla, "zz_test_eda2.png")
+    for n in ("zz_test_eda1.png", "zz_test_eda2.png"):
+        (Path(gr_dir()) / n).unlink()
+
+
+def test_busqueda_hiperparametros():
+    import os
+    ruta = Path("output/tablas/04_optimizacion/29_busqueda_resultados.csv")
+    if not ruta.exists():
+        print("sin tabla 29: se omite test_busqueda_hiperparametros"); return
+    b = pd.read_csv(ruta)
+    mj.graficar_busqueda_hiperparametros(b, "RandomForest", "zz_test_busq.png")
+    (Path(gr_dir()) / "zz_test_busq.png").unlink()
+    assert b[b.modelo == "RandomForest"].sort_values("mean_test_score").iloc[-1]["params"].count("modelo__") == 3
+
+
 if __name__ == "__main__":
-    test_matriz_confusion(); test_tamano_muestra_ab(); test_parte_b(); test_paralelo_igual_a_serial(); print("OK")
+    test_matriz_confusion(); test_tamano_muestra_ab(); test_parte_b(); test_paralelo_igual_a_serial(); test_comparar_eda_train_vs_todo(); test_busqueda_hiperparametros(); print("OK")

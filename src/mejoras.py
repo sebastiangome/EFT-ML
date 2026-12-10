@@ -5,7 +5,8 @@ Parte A (usa solo tablas ya generadas; no necesita el dataset):
 Parte B (necesita data/processed y data/raw; reentrena modelos):
     varianza_pca_completa, ap_vs_componentes, sensibilidad_umbral_hit,
     ap_svd_vs_pca, comparar_distancias_kmeans, comparar_eda_train_vs_todo, graficar_eda_cifras,
-    graficar_eda_correlaciones, graficar_eda_train_vs_todo, graficar_correlaciones_hit, graficar_pares_colineales
+    graficar_eda_correlaciones, graficar_eda_train_vs_todo, graficar_correlaciones_hit, graficar_pares_colineales,
+    graficar_busqueda_hiperparametros
 Las funciones que ajustan varios modelos independientes (ap_vs_componentes, sensibilidad_umbral_hit,
 ap_svd_vs_pca) aceptan n_jobs: reparten esas tareas entre procesos (ver src/config_recursos.py).
 El número de trabajadores solo cambia el tiempo, no las métricas.
@@ -396,6 +397,30 @@ def graficar_pares_colineales(corr, n=6, nombre="27_pares_colineales.png"):
     ax.axvline(0, color="black", lw=.8); ax.set_xlim(-1, 1)
     ax.set_xlabel("Correlación entre variables (train)", fontsize=12)
     ax.set_title("Variables muy correlacionadas entre sí", fontsize=14)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    gr._save(fig, nombre)
+
+
+def graficar_busqueda_hiperparametros(busqueda, modelo="RandomForest", nombre="28_busqueda_hiperparametros.png"):
+    """Barras con el AP de cada configuracion probada para un modelo (tabla 29_busqueda_resultados.csv), la elegida en verde.
+    El eje parte de un valor fijo para que se vean las diferencias; el titulo del eje lo dice."""
+    import ast
+    d = busqueda[busqueda["modelo"] == modelo].sort_values("mean_test_score", ascending=False).reset_index(drop=True)
+    par = d["params"].apply(ast.literal_eval).apply(lambda p: {k.replace("modelo__", ""): v for k, v in p.items()})
+    etiquetas = [", ".join(f"{k} = {('libre' if v is None else str(v).replace('.', ','))}" for k, v in p.items()) for p in par]
+    # nombres cortos para que quepan
+    etiquetas = [e.replace("min_samples_leaf", "hoja").replace("max_features", "vars").replace("max_depth", "prof.") for e in etiquetas]
+    piso = max(0, np.floor(d["mean_test_score"].min() * 50) / 50 - 0.02)
+    fig, ax = plt.subplots(figsize=(8.5, 5.4))
+    y = np.arange(len(d))
+    ax.barh(y, d["mean_test_score"] - piso, left=piso, color=[_VERDE] + [_GRIS] * (len(d) - 1))
+    for k, v in enumerate(d["mean_test_score"]):
+        ax.text(v + 0.0008, k, f"{v:.3f}".replace(".", ","), va="center", fontsize=11)
+    ax.set_yticks(y); ax.set_yticklabels(etiquetas, fontsize=10); ax.invert_yaxis()
+    ax.set_xlim(piso, d["mean_test_score"].max() + 0.012)
+    ax.set_xlabel(f"AP en validación cruzada (el eje parte de {piso:.2f})".replace(".", ","), fontsize=12)
+    ax.set_title(f"{modelo}: {len(d)} configuraciones probadas", fontsize=14)
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     gr._save(fig, nombre)
