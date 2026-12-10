@@ -4,7 +4,8 @@ Parte A (usa solo tablas ya generadas; no necesita el dataset):
     matriz_confusion_desde_politicas, graficar_matriz_confusion, graficar_pca_acumulada
 Parte B (necesita data/processed y data/raw; reentrena modelos):
     varianza_pca_completa, ap_vs_componentes, sensibilidad_umbral_hit,
-    ap_svd_vs_pca, comparar_distancias_kmeans
+    ap_svd_vs_pca, comparar_distancias_kmeans, comparar_eda_train_vs_todo, graficar_eda_cifras,
+    graficar_eda_correlaciones, graficar_eda_train_vs_todo
 Las funciones que ajustan varios modelos independientes (ap_vs_componentes, sensibilidad_umbral_hit,
 ap_svd_vs_pca) aceptan n_jobs: reparten esas tareas entre procesos (ver src/config_recursos.py).
 El número de trabajadores solo cambia el tiempo, no las métricas.
@@ -278,3 +279,74 @@ def tamano_muestra_ab(p_control, p_experimento, alpha=0.05, potencia=0.80):
 def tabla_tamano_muestra_ab(p_control, objetivos, alpha=0.05, potencia=0.80):
     return pd.DataFrame({"tasa_hit_control": p_control, "tasa_hit_experimento": list(objetivos),
                          "canciones_por_grupo": [tamano_muestra_ab(p_control, o, alpha, potencia) for o in objetivos]})
+
+
+def comparar_eda_train_vs_todo(train_raw, test_raw):
+    """Evidencia de que explorar solo train (EDA) no cambia las cifras frente a explorar todo el dataset.
+
+    Recibe train y test crudos (salida de generar_split_raw) y devuelve una tabla indicador x {train, todo, diferencia}.
+    Incluye umbral P80, % de hits, % de popularidad cero, % multigenero, asimetria de duration_ms (original y log1p)
+    y la correlacion de cada variable de audio transformada con el hit. No entrena modelos.
+    """
+    from src.pipeline import aplicar_transformaciones
+    dt, ut = aplicar_transformaciones(train_raw)
+    da, ua = aplicar_transformaciones(pd.concat([train_raw, test_raw], ignore_index=True))
+    cols = [c for c in da.columns if c.endswith("_log")] + [c for c in FEATURES_AUDIO if c in da.columns
+                                                              and not f"{c}_log" in da.columns]
+
+    def indicadores(d, u):
+        out = {"filas": len(d), "umbral_p80": u, "hits_pct": d["hit"].mean() * 100,
+               "popularidad_cero_pct": d["popularity"].eq(0).mean() * 100,
+               "multigenero_pct": d["n_generos"].gt(1).mean() * 100,
+               "asimetria_duration_ms": d["duration_ms"].skew(),
+               "asimetria_duration_ms_log1p": d["duration_ms_log"].skew()}
+        out.update({f"corr_hit_{c}": d[c].corr(d["hit"]) for c in cols})
+        return pd.Series(out)
+
+    tabla = pd.DataFrame({"train": indicadores(dt, ut), "todo": indicadores(da, ua)})
+    tabla["diferencia"] = tabla["todo"] - tabla["train"]
+    return tabla.rename_axis("indicador")
+
+
+_VERDE, _GRIS = "#1DB954", "#8a8f98"
+
+
+def graficar_eda_cifras(tabla, nombre="24_eda_cifras_train_vs_todo.png"):
+    """Barras agrupadas con hits, popularidad cero y multigenero en train y en el dataset completo (etiquetas horizontales)."""
+    porc = ["hits_pct", "popularidad_cero_pct", "multigenero_pct"]
+    fig, ax = plt.subplots(figsize=(7.5, 5))
+    x, w = np.arange(len(porc)), 0.38
+    for k, (col, c, et) in enumerate([("train", _VERDE, "Solo train"), ("todo", _GRIS, "Dataset completo")]):
+        b = ax.bar(x + (k - .5) * w, tabla.loc[porc, col], w, color=c, label=et)
+        ax.bar_label(b, labels=[f"{v:.1f} %".replace(".", ",") for v in tabla.loc[porc, col]], padding=3, fontsize=12)
+    ax.set_xticks(x); ax.set_xticklabels(["Hits", "Popularidad 0", "Multigénero"], fontsize=13)
+    ax.set_ylim(0, tabla.loc[porc].to_numpy().max() * 1.18); ax.set_ylabel("% de canciones", fontsize=12)
+    ax.set_title("EDA con solo train frente al dataset completo", fontsize=14)
+    ax.legend(loc="upper right", frameon=False, fontsize=11)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    gr._save(fig, nombre)
+
+
+def graficar_eda_correlaciones(tabla, nombre="25_eda_correlaciones_train_vs_todo.png"):
+    """Barras agrupadas con la correlacion de cada variable con el hit, en train y en el dataset completo."""
+    corr = [i for i in tabla.index if i.startswith("corr_hit_")]
+    nom = [i.replace("corr_hit_", "").replace("_log", " (log)") for i in corr]
+    fig, ax = plt.subplots(figsize=(8, 5.2))
+    y, w = np.arange(len(corr)), 0.38
+    for k, (col, c, et) in enumerate([("train", _VERDE, "Solo train"), ("todo", _GRIS, "Dataset completo")]):
+        ax.barh(y + (k - .5) * w, tabla.loc[corr, col], w, color=c, label=et)
+    ax.set_yticks(y); ax.set_yticklabels(nom, fontsize=11); ax.invert_yaxis(); ax.axvline(0, color="black", lw=.8)
+    dif = tabla.loc[corr, "diferencia"].abs().max()
+    ax.set_xlabel("Correlación con el hit", fontsize=12)
+    ax.set_title(f"Correlación con el hit (diferencia máxima {dif:.3f})".replace(".", ","), fontsize=14)
+    ax.legend(loc="lower left", frameon=False, fontsize=11)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    gr._save(fig, nombre)
+
+
+def graficar_eda_train_vs_todo(tabla):
+    """Genera los dos graficos separados (cifras y correlaciones)."""
+    graficar_eda_cifras(tabla)
+    graficar_eda_correlaciones(tabla)
